@@ -142,6 +142,7 @@ a{color:var(--blue)}button,input,select{font:inherit}button{cursor:pointer}butto
 .portrait-placeholder{display:none;color:var(--muted);font-weight:850;font-size:20px}
 .portrait-missing{border:1px dashed var(--line);background:var(--panel2)}.portrait-missing .portrait-placeholder{display:block}
 .custom-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.custom-slot{padding:13px;border:1px solid var(--line);border-radius:12px;background:#0f1b2e;min-width:0}.custom-slot .search{width:100%;padding:9px 10px;margin:8px 0}.custom-slot select{width:100%;min-width:0}.custom-slot .custom-member{margin-top:10px;min-height:40px}.role-rank{color:var(--mint);font-size:11px;margin-top:3px}.upgrade-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;border-top:1px solid var(--line);padding:12px 0}.upgrade-row .portrait{width:42px;height:42px}.upgrade-gain{font-weight:850;color:var(--mint);text-align:right}.upgrade-row .soft{margin-top:4px}@media(max-width:650px){.custom-slots{grid-template-columns:1fr}.upgrade-row{gap:8px}}
+.evo-cost{font-size:12px;color:#e8b96b;line-height:1.55;margin-top:4px;overflow-wrap:anywhere}.evo-arrow{color:#9caac2;font-weight:700;margin:0 2px}
 </style>
 </head>
 <body><div class="shell">
@@ -229,7 +230,7 @@ a{color:var(--blue)}button,input,select{font:inherit}button{cursor:pointer}butto
   <p class="auth-note">자동 동기화 대상: 내 포켓몬 보관함과 선택한 팀·고정 포켓몬 설정. 사진 파일이나 계정 비밀번호는 보관함 데이터베이스에 저장하지 않습니다. 데이터 전송 오류 시 이 기기에 변경사항을 임시 보관하고 재시도합니다.</p>
  </div>
 </section>
-<section class="view" id="view-guide"><div class="section-head"><div><h3>데이터와 저장 설정</h3><div class="sub">투명한 데이터 출처와 개인 기록의 보존 방법</div></div></div><div class="grid2"><div class="panel"><h3 style="margin-top:0">내 포켓몬 백업</h3><p class="sub">로그인한 경우 Supabase 클라우드에도 자동 저장됩니다. 로그인하지 않은 경우 현재 브라우저에만 저장됩니다. JSON 백업은 어느 경우든 권장합니다.</p><div class="row"><button class="btn primary" id="exportBtn">↓ 보관함 JSON 다운로드</button><button class="btn" id="importBtn">↑ 백업 복원</button><input type="file" id="importFile" accept=".json,application/json" hidden></div><p class="hint">복원은 기존 항목과 합쳐 저장합니다. 같은 ID는 중복 등록하지 않습니다.</p></div><div class="panel"><h3 style="margin-top:0">계산 기준</h3><p class="sub">CP 제한: 슈퍼 1,500 / 하이퍼 2,500 / 마스터 무제한. 레벨 50 기본, 필요 시 베스트파트너 51을 선택합니다.</p><p class="sub">개체값 순위: 전체 16³=4,096개 조합의 최적 레벨에서 공격×방어×실제 HP(정수)로 계산합니다. 동률 정렬 및 반올림 기준으로 다른 계산기와 미세한 차이가 있을 수 있습니다.</p><p class="sub">리그 성능 순위와 개체값 순위는 다릅니다. 리그 간 PvPoke 점수는 직접적인 승률 비교가 아닙니다.</p></div></div><div class="panel"><h3 style="margin-top:0">출처 및 한계</h3><div class="copytext"><div>랭킹·추천 기술·기본 능력치: <a href="https://pvpoke.com/rankings/" target="_blank" rel="noopener">PvPoke</a> · <a href="https://github.com/pvpoke/pvpoke" target="_blank" rel="noopener">공개 데이터</a> (MIT © 2019 pvpoke)</div><div>한국어 포켓몬 이름: <a href="https://github.com/sindresorhus/pokemon" target="_blank" rel="noopener">sindresorhus/pokemon</a><br>한국어 기술명: <a href="https://github.com/WatWowMap/pogo-data-api" target="_blank" rel="noopener">WatWowMap Pokémon GO 다국어 자료</a> 및 예외 명칭 보정</div><div>CP 레벨 배율: <a href="https://github.com/pvpoke/pvpoke/blob/master/src/js/pokemon/Pokemon.js" target="_blank" rel="noopener">PvPoke Pokemon.js</a></div><div>포켓몬 미니 아이콘(폼별 이미지 번호는 PokéAPI 데이터 기준): <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">PokéAPI Sprites</a></div></div><p class="hint">추천 기술은 Pokémon GO 한국어 명칭으로 표시하며, 번역 자료가 없는 신규 기술은 확인 필요로 표시됩니다. 18개 타입별 약점 표는 받는 피해 배율을 비교하며, 육성 우선순위의 차이는 조합 점수에 기반한 상대 비교입니다. 진화 조건, 육성 사탕·별의모래 총합, 실제 매치업·시뮬레이션은 이 버전에서 지원하지 않습니다. 스크린샷 판독은 원본 화면 배율·구도에 영향을 받아 오인식할 수 있으므로 저장 전에 확인해야 합니다. 새로운 메타는 ‘데이터 새로고침’을 통해 반영합니다.</p></div></section>
+<section class="view" id="view-guide"><div class="section-head"><div><h3>데이터와 저장 설정</h3><div class="sub">투명한 데이터 출처와 개인 기록의 보존 방법</div></div></div><div class="grid2"><div class="panel"><h3 style="margin-top:0">내 포켓몬 백업</h3><p class="sub">로그인한 경우 Supabase 클라우드에도 자동 저장됩니다. 로그인하지 않은 경우 현재 브라우저에만 저장됩니다. JSON 백업은 어느 경우든 권장합니다.</p><div class="row"><button class="btn primary" id="exportBtn">↓ 보관함 JSON 다운로드</button><button class="btn" id="importBtn">↑ 백업 복원</button><input type="file" id="importFile" accept=".json,application/json" hidden></div><p class="hint">복원은 기존 항목과 합쳐 저장합니다. 같은 ID는 중복 등록하지 않습니다.</p></div><div class="panel"><h3 style="margin-top:0">계산 기준</h3><p class="sub">CP 제한: 슈퍼 1,500 / 하이퍼 2,500 / 마스터 무제한. 레벨 50 기본, 필요 시 베스트파트너 51을 선택합니다.</p><p class="sub">개체값 순위: 전체 16³=4,096개 조합의 최적 레벨에서 공격×방어×실제 HP(정수)로 계산합니다. 동률 정렬 및 반올림 기준으로 다른 계산기와 미세한 차이가 있을 수 있습니다.</p><p class="sub">리그 성능 순위와 개체값 순위는 다릅니다. 리그 간 PvPoke 점수는 직접적인 승률 비교가 아닙니다.</p></div></div><div class="panel"><h3 style="margin-top:0">출처 및 한계</h3><div class="copytext"><div>랭킹·추천 기술·기본 능력치: <a href="https://pvpoke.com/rankings/" target="_blank" rel="noopener">PvPoke</a> · <a href="https://github.com/pvpoke/pvpoke" target="_blank" rel="noopener">공개 데이터</a> (MIT © 2019 pvpoke)</div><div>한국어 포켓몬 이름: <a href="https://github.com/sindresorhus/pokemon" target="_blank" rel="noopener">sindresorhus/pokemon</a><br>한국어 기술명: <a href="https://github.com/WatWowMap/pogo-data-api" target="_blank" rel="noopener">WatWowMap Pokémon GO 다국어 자료</a> 및 예외 명칭 보정</div><div>CP 레벨 배율: <a href="https://github.com/pvpoke/pvpoke/blob/master/src/js/pokemon/Pokemon.js" target="_blank" rel="noopener">PvPoke Pokemon.js</a></div><div>포켓몬 미니 아이콘(폼별 이미지 번호는 PokéAPI 데이터 기준): <a href="https://github.com/PokeAPI/sprites" target="_blank" rel="noopener">PokéAPI Sprites</a></div></div><p class="hint">추천 기술은 Pokémon GO 한국어 명칭으로 표시하며, 번역 자료가 없는 신규 기술은 확인 필요로 표시됩니다. 18개 타입별 약점 표는 받는 피해 배율을 비교하며, 육성 우선순위의 차이는 조합 점수에 기반한 상대 비교입니다. 개체값 분석의 진화 사탕·특수 조건: <a href="https://github.com/WatWowMap/pogo-data-api" target="_blank" rel="noopener">WatWowMap 데이터</a> 및 <a href="https://pokemon.gameinfo.io/ko/guides/evolution-requirements/" target="_blank" rel="noopener">특수 진화 가이드</a> 참고(기본 비용 스냅샷). 육성 사탕·별의모래 총합, 실제 매치업·시뮬레이션은 이 버전에서 지원하지 않습니다. 스크린샷 판독은 원본 화면 배율·구도에 영향을 받아 오인식할 수 있으므로 저장 전에 확인해야 합니다. 새로운 메타는 ‘데이터 새로고침’을 통해 반영합니다.</p></div></section>
 <footer class="footer">비공식 팬 제작 분석 도구 · 사진은 로컬 브라우저에서만 처리됩니다(OCR 모듈/언어 데이터는 외부 CDN에서 다운로드) · Pokémon 및 관련 명칭은 해당 권리자에게 귀속됩니다. PvPoke 공개 데이터를 표시하며 순위는 공식 Pokémon GO 발표 자료가 아닙니다. · 로그인 시 보관함과 팀 선택 정보는 Supabase 클라우드에 저장됩니다. 비로그인 시에는 이 기기에만 보관됩니다.</footer>
 </div>
 <script src="./cloud-config.js"></script>
@@ -400,6 +401,7 @@ async function fetchData(force=false){
    ranks[key]=loaded[key].map((r,i)=>({...r,rank:i+1}));
    rankIndexes[key]=new Map(ranks[key].map(r=>[r.speciesId,r]));
   }
+  try{const response=await fetch(PVP_SITE_DATA_PATH+'evolutions.json',{cache:force?'no-store':'default',signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('evolution data');const payload=await response.json();evolutionEdges=payload.edges||{};}catch(e){console.warn('Evolution data unavailable',e);}
   dataReady=true;
   $('#greatCount').textContent=fmt(ranks.great.length);
   $('#ultraCount').textContent=fmt(ranks.ultra.length);
@@ -652,6 +654,36 @@ function trainingDecision(entry,original,a,d,h,currentCp,desiredLeague){
   return {kind:'keep',label:'보관 추천',reason:'성능·IV 기준을 통과했지만 즉시 강화에는 자원 부담이 있습니다. '+note};
  return {kind:'train',label:'강화 추천',reason:'성능·IV 순위 상위 50%이며 목표 CP까지 강화 부담도 비교적 낮습니다. '+note};
 }
+function evolutionSteps(original,target){
+ if(!original||!target||original.speciesId===target.speciesId)return [];
+ const queue=[{p:original,steps:[]}],seen=new Set([original.speciesId]);
+ while(queue.length){
+  const cur=queue.shift();
+  for(const id of cur.p.family?.evolutions||[]){
+   if(seen.has(id))continue;seen.add(id);
+   const next=pokemonById.get(id);if(!next)continue;
+   const entry=evolutionEdges[cur.p.speciesId+'|'+id];
+   const steps=[...cur.steps,{from:cur.p,to:next,entry}];
+   if(id===target.speciesId)return steps;
+   queue.push({p:next,steps});
+  }
+ }
+ return null;
+}
+function evolutionStepText(entry){
+ if(!entry)return '비용·조건 확인 필요';
+ const conditions=Array.isArray(entry.conditions)?entry.conditions:[];
+ const cost=Number.isFinite(entry.candy)?(entry.candy===0&&conditions.length?'':String(entry.candy)+'개'):'비용 확인 필요';
+ const amount=entry.trade&&cost?'('+cost+' or 교환 수령 시 0개)':cost;
+ return [amount,...conditions].filter(Boolean).join(' + ')||'조건 확인 필요';
+}
+function evolutionCostHTML(original,target){
+ if(original?.speciesId===target?.speciesId)return '';
+ const steps=evolutionSteps(original,target);
+ if(!steps?.length)return '<div class="evo-cost">진화: 경로 확인 필요</div>';
+ const tip=steps.map(x=>nameOf(x.from)+' → '+nameOf(x.to)+': '+evolutionStepText(x.entry)).join('\n');
+ return '<div class="evo-cost" title="'+escapeHTML(tip)+'">진화 사탕: '+steps.map(x=>escapeHTML(evolutionStepText(x.entry))).join(' <span class="evo-arrow">›</span> ')+'</div>';
+}
 function renderAnalysis(){
  if(!lastAnalysis)return;
  const {p,a,d,h,levelLimit,result}=lastAnalysis;
@@ -686,7 +718,7 @@ function renderAnalysis(){
     d.kind==='pending'?'train-wait':'train-reject';
   return '<div class="analysis-item '+(best?'best':'')+'">'+
     '<div><strong>'+escapeHTML(nameOf(x.species))+'</strong>'+
-      '<div class="soft">'+LEAGUES[x.league].label+'</div>'+
+      '<div class="soft">'+LEAGUES[x.league].label+'</div>'+evolutionCostHTML(p,x.species)+
       '<div class="training-row-status '+statusColor+'">'+escapeHTML(d.label)+'</div>'+
       '<div class="training-row-reason">'+escapeHTML(d.reason)+'</div></div>'+
     '<div>'+rank+'</div>'+
@@ -712,6 +744,7 @@ function renderAnalysis(){
  ' 위 강화 추천 조건에 미달하면 보관 추천으로 판정합니다. 추가 강화가 15레벨을 초과하거나 CP 도달률이 60% 미만이면 보관 추천 (육성 부담 높음)으로 표시합니다.'+
  ' 강화 부담만으로는 보관 비추천으로 판정하지 않습니다. 성능·IV 기준 미달 또는 해당 리그에서 출전할 수 없는 경우에는 기존 비추천 판정을 유지합니다.'+
  ' CP가 낮아도 진화 자체가 불가능한 것은 아닙니다. 이 기준은 육성 부담을 간접 추정한 것으로 사탕·별의모래 실비, 실제 승률을 계산하지 않습니다.'+
+ ' 진화 비용은 기본 사탕 비용 및 조건 참고 자료이며, 단계 순서대로 표시합니다. 교환 면제는 이미 교환으로 받은 개체에만 적용됩니다. 이벤트·폼별 조건은 게임에서 확인하세요.'+
  ' 마스터리그도 레벨 50(베스트파트너 선택 시 51)을 가정합니다.</p></div>';
 }
 function autoLeagueForCP(cp){
@@ -1343,7 +1376,7 @@ const TEAM_WEAK={normal:['rock','steel'],fire:['fire','water','rock','dragon'],w
 const TEAM_IMMUNE={normal:['ghost'],electric:['ground'],fighting:['ghost'],poison:['steel'],ground:['flying'],psychic:['dark'],ghost:['normal'],dragon:['fairy']};
 const TEAM_STORAGE_KEY='pvp-lab-selected-team-v1';
 const TEAM_ANCHOR_KEY='pvp-lab-anchor-v1';
-let teamRoleRanks={},teamMode='max',teamCurrentCache={},teamLeague='great',teamCache={great:null,ultra:null,master:null},teamFilteredCache={great:null,ultra:null,master:null},teamMovesById=new Map(),teamSelected={},teamAnchors={},teamTrainingExpanded={great:false,ultra:false,master:false};
+let evolutionEdges={},teamRoleRanks={},teamMode='max',teamCurrentCache={},teamLeague='great',teamCache={great:null,ultra:null,master:null},teamFilteredCache={great:null,ultra:null,master:null},teamMovesById=new Map(),teamSelected={},teamAnchors={},teamTrainingExpanded={great:false,ultra:false,master:false};
 try{teamSelected=JSON.parse(localStorage.getItem(TEAM_STORAGE_KEY)||'{}')||{};}catch(e){teamSelected={};}
 try{teamAnchors=JSON.parse(localStorage.getItem(TEAM_ANCHOR_KEY)||'{}')||{};}catch(e){teamAnchors={};}
 function teamModeKey(league,mode=teamMode){return mode==='current'?league+'-current':league;}
