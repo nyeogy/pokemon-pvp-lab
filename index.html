@@ -684,6 +684,46 @@ function evolutionCostHTML(original,target){
  const tip=steps.map(x=>nameOf(x.from)+' → '+nameOf(x.to)+': '+evolutionStepText(x.entry)).join('\n');
  return '<div class="evo-cost" title="'+escapeHTML(tip)+'">진화 사탕: '+steps.map(x=>escapeHTML(evolutionStepText(x.entry))).join(' <span class="evo-arrow">›</span> ')+'</div>';
 }
+function analysisCollectionComparison(p,a,d,h,levelLimit){
+ const same=owned.filter(o=>o.speciesId===p.speciesId&&o.id!==editingOwnedId);
+ if(!same.length)return '<div class="panel small-panel"><h3>보유 개체 비교</h3><div class="soft">같은 종·폼의 다른 보유 개체가 없습니다.</div></div>';
+ const rankCell=(x,ref)=>x?fmt(x.rank)+'위 · '+x.ratio.toFixed(2)+'%'+(ref?' <span style="color:'+ (x.rank<ref.rank?'var(--mint)':x.rank>ref.rank?'var(--bad)':'var(--muted)')+'">'+(x.rank<ref.rank?'▲ '+fmt(ref.rank-x.rank):x.rank>ref.rank?'▼ '+fmt(x.rank-ref.rank):'동일')+'</span>':''):'—';
+ const refs=Object.keys(LEAGUES).map(k=>calcIVRank(p,a,d,h,k,levelLimit));
+ const entries=[{a,d,h,cp:Number($('#ownedCP').value)||null,now:true},...same];
+ return '<div class="panel small-panel"><h3>보유 개체 비교</h3><p class="sub">동일 종·폼 '+same.length+'마리 · IV 순위와 능력치 효율 비교. 화살표는 분석 중인 개체 대비 보유 개체의 순위 차이입니다.</p><div class="type-table-scroll"><table class="type-table"><thead><tr><th>개체</th><th>IV</th><th>현재 CP</th>'+Object.values(LEAGUES).map(l=>'<th>'+l.label+'</th>').join('')+'</tr></thead><tbody>'+entries.map(o=>'<tr'+(o.now?' style="background:#21463e"':'')+'><td>'+escapeHTML(o.now?'분석 중':o.nick||nameOf(p))+'</td><td>'+(validIVs(o)?[o.a,o.d,o.h].join('/'):'미확인')+'</td><td>'+(o.cp?fmt(o.cp):'—')+'</td>'+Object.keys(LEAGUES).map((k,i)=>'<td>'+rankCell(validIVs(o)?calcIVRank(p,o.a,o.d,o.h,k,levelLimit):null,o.now?null:refs[i])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="hint">IV 순위는 육성 가능 여부와 별개입니다. 현재 CP 및 기술은 아래 팀 전력 비교에서 반영합니다.</p></div>';
+}
+let previewRun=0;
+function analysisTeamPreviewHTML(){
+ return '<div class="panel small-panel"><h3>등록 시 팀 전력 변화</h3><p class="sub">현재 보관함과 이 개체를 '+(editingOwnedId?'수정한':'추가한')+' 가상 보관함의 최고 3마리 조합을 비교합니다. 등록하거나 저장하지 않습니다.</p><div class="row"><button type="button" class="btn primary" onclick="runAnalysisTeamPreview()">예상 전력 계산</button><span class="soft">현재 전력 / 최대 강화 · 3개 리그</span></div><div id="analysisTeamPreview"></div></div>';
+}
+function previewTeamNames(t,id){
+ return t?teamFindRoles(t.items).map(({role,c})=>escapeHTML(role+' '+nameOf(c.p))+(c.owned.id===id?' <span class="chip">분석 개체</span>':'')).join(' · '):'팀 구성 불가';
+}
+async function runAnalysisTeamPreview(){
+ const run=++previewRun,el=$('#analysisTeamPreview'),analysis=lastAnalysis;if(!el||!analysis)return;
+ const cp=Number($('#ownedCP').value);
+ if(!Number.isInteger(cp)||cp<10||cp>10000){el.textContent='현재 CP를 입력해 주세요.';return;}
+ const {p,a,d,h}=analysis, edit=editingOwnedId, id=edit||'__analysis_preview__';
+ const candidate={id,speciesId:p.speciesId,a,d,h,cp,moves:currentOwnedMoves(p),ivStatus:'entered'};
+ const before=owned.slice(),after=before.filter(o=>o.id!==id).concat(candidate);
+ el.textContent='최고 조합 비교 중…';
+ await new Promise(resolve=>setTimeout(resolve,20));
+ try{
+ const rows=[];
+ for(const k of Object.keys(LEAGUES)){
+  for(const mode of ['current','max']){
+   const x=teamCompute(k,'',mode,before,false).teams[0],y=teamCompute(k,'',mode,after,false).teams[0];
+   const delta=x&&y?y.score-x.score:null;
+   const used=!!y?.items.some(c=>c.owned.id===id);
+   const status=delta!==null?(delta>0.005?'+':'')+delta.toFixed(2)+'점':y?'새 팀 구성 가능':x?'팀 구성 불가':'팀 구성 불가';
+   rows.push('<div class="detail-note"><div class="row spread"><b>'+LEAGUES[k].label+' · '+(mode==='current'?'현재 전력':'최대 강화')+'</b><b style="color:'+(delta!==null&&delta<-.005?'var(--bad)':(delta>0.005||(!x&&y))?'var(--mint)':'var(--muted)')+'">'+status+'</b></div><div class="num">'+(x?x.score.toFixed(2)+'점':'—')+' → '+(y?y.score.toFixed(2)+'점':'—')+'</div><div class="soft">기존: '+previewTeamNames(x,null)+'</div><div>예상: '+previewTeamNames(y,id)+'</div><div class="soft">'+(used?'분석 개체가 예상 최고 팀에 포함됩니다.':y?'분석 개체는 예상 최고 팀에 포함되지 않습니다.':'서로 다른 출전 가능 포켓몬 3마리가 필요합니다.')+'</div></div>');
+   await new Promise(resolve=>setTimeout(resolve,0));
+   if(run!==previewRun||lastAnalysis!==analysis||!el.isConnected)return;
+  }
+ }
+ el.innerHTML=rows.join('')+'<p class="hint">기존 LAB 조합 평가 방식 및 상위 75개 후보 제한을 동일하게 적용합니다. 현재 전력은 입력된 CP·기술 기준이며 미등록 기술은 잠정 평가됩니다. 최대 강화는 진화형과 추천 기술을 포함한 레벨 50 기준입니다. 고정 포켓몬 설정과 무관하며 실전 승률 변화는 아닙니다.</p>';
+ }catch(e){el.textContent='전력 비교 실패: '+e.message;}
+}
 function renderAnalysis(){
  if(!lastAnalysis)return;
  const {p,a,d,h,levelLimit,result}=lastAnalysis;
@@ -737,7 +777,7 @@ function renderAnalysis(){
  ' · '+a+'/'+d+'/'+h+'</h3><div class="sub">총 개체값 '+Math.floor((a+d+h)*100/45)+
  '% · Lv.'+levelLimit+' 상한 · 진화형 포함 '+result.all.length+
  '개 조합</div></div><span class="chip muted">IV 4,096개 순위 비교</span></div>'+
- recommendation+'<div class="section-label">진화형 및 리그별 상세 비교</div>'+
+ recommendation+analysisCollectionComparison(p,a,d,h,levelLimit)+analysisTeamPreviewHTML()+'<div class="section-label">진화형 및 리그별 상세 비교</div>'+
  '<div class="analysis-list">'+rows+'</div>'+topMoves+
  '<p class="hint">판정 조건: (1) 해당 리그 PvPoke 종합 성능 상위 50% (2) 동일 포켓몬·폼 IV 조합 상위 50%를 모두 충족해야 합니다.'+
  ' CP와 IV로 현재 레벨을 추정하여 목표까지 추가 강화 8레벨 이하·예상 진화 CP 78% 이상이면 강화 추천,'+
@@ -772,7 +812,7 @@ function saveCurrent(){
  const index=editingOwnedId?owned.findIndex(o=>o.id===editingOwnedId):-1;
  if(index>=0){record.createdAt=owned[index].createdAt;record.note=owned[index].note||'';owned[index]=record;}
  else{owned.unshift(record);}
- persist();renderOwned();$('#saveOwnedBtn').textContent='✓ 저장됨';setTimeout(()=>$('#saveOwnedBtn').textContent='이 개체 보관함에 저장',1100);
+ persist();renderOwned();editingOwnedId=record.id;renderAnalysis();$('#saveOwnedBtn').textContent='✓ 저장됨';setTimeout(()=>$('#saveOwnedBtn').textContent='이 개체 보관함에 저장',1100);
 }
 function renderOwned(){
  if(!dataReady){$('#ownedList').innerHTML='<div class="empty">데이터를 불러오는 중입니다.</div>';return;}
@@ -1418,9 +1458,9 @@ function teamCandidate(o,p,league,mode='max'){
  const power=basePower*readiness*moveFit.factor;
  return {league,mode,basePower,readiness,targetCP,id:o.id+'|'+p.speciesId,owned:o,p,rank,total,cp:current?o.cp:targetCP,level:current?(currentLevelKnown?1+currentIdx/2:null):1+idx/2,idx,types:p.types||[],...config,...(current?{moveset:config.actualMoveset,movesComplete:config.actualMovesComplete}:{}),moveFit,power,ivEfficiency,atk,def,hp,hasUnknownCP:!o.cp,levelUncertain:!!o.cp&&!currentLevelKnown,solo:power+Math.max(-4,Math.min(4,(ivEfficiency-96)*.45))};
 }
-function collectTeamCandidates(league,anchorId='',mode='max'){
+function collectTeamCandidates(league,anchorId='',mode='max',collection=owned){
  let all=[];const warnings=[];let eligibleOwners=0;
- for(const o of owned){
+ for(const o of collection){
    if(!validIVs(o)){warnings.push('개체값 미확인 포켓몬은 조합에서 제외했습니다.');continue;}
    const base=pokemonById.get(o.speciesId);if(!base)continue;
    const options=(mode==='current'?[base]:familyOf(base)).map(p=>teamCandidate(o,p,league,mode)).filter(Boolean).sort((a,b)=>b.solo-a.solo).slice(0,3);
@@ -1435,7 +1475,7 @@ function collectTeamCandidates(league,anchorId='',mode='max'){
    kept.sort((a,b)=>b.solo-a.solo);
  }
  if(limited)warnings.push('속도를 위해 개별 성능 상위 75개 육성 후보만 조합했습니다. 고정한 후보는 우선 포함합니다.');
- if(owned.some(o=>o.ivStatus==='estimated'))warnings.push('추정 개체값은 등록 정보 그대로 사용합니다.');
+ if(collection.some(o=>o.ivStatus==='estimated'))warnings.push('추정 개체값은 등록 정보 그대로 사용합니다.');
  if(mode==='max'&&kept.some(c=>c.moveSource==='owned'&&!c.actualMovesComplete))warnings.push('보유 기술이 미등록된 개체도 최적 기술 기준으로 동일하게 평가합니다.');
  if(mode==='current'&&kept.some(c=>c.moveFit.provisional||!c.actualMovesComplete))warnings.push('기술 미등록·데이터 부족 개체는 추천 기술을 참고한 잠정 기술 적합도로 평가하며, 공격 범위에는 확인된 보유 기술만 반영합니다.');
  if(kept.some(c=>c.moveSource==='evolution'))warnings.push('진화형은 진화 후 최적 기술을 기준으로 평가합니다. 실제 보유 기술은 진화 후 확인해야 합니다.');
@@ -1500,13 +1540,13 @@ function teamFindRoles(items){
  return [{role:'선봉',c:lead,roleRank:teamRoleRank(lead,'leads')},{role:'교체',c:others[0],roleRank:teamRoleRank(others[0],'switches')},{role:'마무리',c:others[1],roleRank:teamRoleRank(others[1],'closers')}];
 }
 function teamIdentity(t){return t.items.map(c=>c.id).sort().join('::');}
-function teamCompute(league,anchorId='',mode='max'){
- const {candidates,anchorOptions,eligibleOwners,warnings,totalOptions}=collectTeamCandidates(league,anchorId,mode);
+function teamCompute(league,anchorId='',mode='max',collection=owned,withPriorities=true){
+ const {candidates,anchorOptions,eligibleOwners,warnings,totalOptions}=collectTeamCandidates(league,anchorId,mode,collection);
  const uniqueOwner=new Set(candidates.map(c=>c.owned.id)).size;
  const empty={teams:[],priorities:[],anchorOptions,eligibleOwners,warnings,totalOptions,uniqueOwner,candidateCount:candidates.length,compared:0,anchorId};
  if(uniqueOwner<3)return empty;
  const top=[];let compared=0;const n=candidates.length;
- const priorityOwners=!anchorId?[...new Set(candidates.map(c=>c.owned.id))]:[];
+ const priorityOwners=!anchorId&&withPriorities?[...new Set(candidates.map(c=>c.owned.id))]:[];
  const bestWith=new Map(),bestWithout=new Map();
  for(let i=0;i<n-2;i++)for(let j=i+1;j<n-1;j++){
    const a=candidates[i],b=candidates[j];
@@ -1525,7 +1565,7 @@ function teamCompute(league,anchorId='',mode='max'){
      else if(top.length<5||t.score>top[top.length-1].score)top.push(t);
      top.sort((a,b)=>b.score-a.score);
      if(top.length>5)top.pop();
-     if(!anchorId){
+     if(!anchorId&&withPriorities){
        const usedIds=new Set(trio.map(c=>c.owned.id));
        for(const member of trio){
          const prev=bestWith.get(member.owned.id);
@@ -2232,6 +2272,6 @@ function init(){const initialDataLoad=fetchData();$$('.tab').forEach(t=>t.onclic
  $('#ivdexNext').onclick=()=>{ivdexPage++;refreshIVDex();};
  ['ivdexAtk','ivdexDef','ivdexHp','ivdexRank'].forEach(id=>$('#'+id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ivdexPage=0;refreshIVDex();}}));
  $('#ivdexRows').addEventListener('click',e=>{const target=e.target.closest('[data-ivpick]');if(!target)return;const [a,d,h]=target.dataset.ivpick.split(',').map(Number);analyzePickedIV(a,d,h);});
-$$('#leagueButtons button').forEach(b=>b.onclick=()=>{activeLeague=b.dataset.league;visibleRows=60;$$('#leagueButtons button').forEach(v=>v.classList.toggle('active',v===b));renderRankings();});$('#rankSearch').oninput=()=>{visibleRows=60;renderRankings();};$('#rankIncludeEvolutions').onchange=()=>{visibleRows=60;renderRankings();};$('#moreBtn').onclick=()=>{visibleRows+=60;renderRankings();};$('#rankList').addEventListener('click',e=>{const t=e.target.closest('[data-id]');if(!t)return;openIVDex(t.dataset.id,activeLeague);});$('#speciesInput').addEventListener('input',()=>{selectedSpecies=null;editingOwnedId=null;renderOwnedMoveForm(null);markAnalysisDirty();suggestions();});['ivA','ivD','ivH'].forEach(id=>$('#'+id).addEventListener('input',markAnalysisDirty));$('#speciesInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('#speciesSuggestions').classList.contains('show')){const first=$('#speciesSuggestions [data-choose]');if(first){e.preventDefault();selectPokemon(first.dataset.choose);}}});$('#speciesSuggestions').addEventListener('click',e=>{const t=e.target.closest('[data-choose]');if(t)selectPokemon(t.dataset.choose);});document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete'))$('#speciesSuggestions').classList.remove('show');});$('#analyzeForm').onsubmit=e=>{e.preventDefault();analyze();};$('#saveOwnedBtn').onclick=saveCurrent;$('#goAdd').onclick=()=>showTab('analyzer');$('#ownedList').addEventListener('click',e=>{const t=e.target.closest('[data-own-action]');if(!t)return;if(t.dataset.ownAction==='remove')removeOwned(t.dataset.owned);else if(t.dataset.ownAction==='ivdex')goIVDexOwned(t.dataset.owned);else goAnalyzeOwned(t.dataset.owned);});$('#refreshBtn').onclick=()=>fetchData(true);$('#exportBtn').onclick=exportOwned;$('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=async e=>{if(e.target.files?.[0])await importOwned(e.target.files[0]);e.target.value='';};$('#ownedChargedMove').addEventListener('change',refreshSecondMove);$('#ownedCP').addEventListener('input',()=>{updateAutoLeague();if(lastAnalysis)renderAnalysis();});updateAutoLeague();$('#buddyCap').onchange=()=>{if(lastAnalysis)analyze(true);};}
+$$('#leagueButtons button').forEach(b=>b.onclick=()=>{activeLeague=b.dataset.league;visibleRows=60;$$('#leagueButtons button').forEach(v=>v.classList.toggle('active',v===b));renderRankings();});$('#rankSearch').oninput=()=>{visibleRows=60;renderRankings();};$('#rankIncludeEvolutions').onchange=()=>{visibleRows=60;renderRankings();};$('#moreBtn').onclick=()=>{visibleRows+=60;renderRankings();};$('#rankList').addEventListener('click',e=>{const t=e.target.closest('[data-id]');if(!t)return;openIVDex(t.dataset.id,activeLeague);});$('#speciesInput').addEventListener('input',()=>{selectedSpecies=null;editingOwnedId=null;renderOwnedMoveForm(null);markAnalysisDirty();suggestions();});['ivA','ivD','ivH'].forEach(id=>$('#'+id).addEventListener('input',markAnalysisDirty));$('#speciesInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&$('#speciesSuggestions').classList.contains('show')){const first=$('#speciesSuggestions [data-choose]');if(first){e.preventDefault();selectPokemon(first.dataset.choose);}}});$('#speciesSuggestions').addEventListener('click',e=>{const t=e.target.closest('[data-choose]');if(t)selectPokemon(t.dataset.choose);});document.addEventListener('click',e=>{if(!e.target.closest('.autocomplete'))$('#speciesSuggestions').classList.remove('show');});$('#analyzeForm').onsubmit=e=>{e.preventDefault();analyze();};$('#saveOwnedBtn').onclick=saveCurrent;$('#goAdd').onclick=()=>showTab('analyzer');$('#ownedList').addEventListener('click',e=>{const t=e.target.closest('[data-own-action]');if(!t)return;if(t.dataset.ownAction==='remove')removeOwned(t.dataset.owned);else if(t.dataset.ownAction==='ivdex')goIVDexOwned(t.dataset.owned);else goAnalyzeOwned(t.dataset.owned);});$('#refreshBtn').onclick=()=>fetchData(true);$('#exportBtn').onclick=exportOwned;$('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=async e=>{if(e.target.files?.[0])await importOwned(e.target.files[0]);e.target.value='';};$('#ownedChargedMove').addEventListener('change',refreshSecondMove);['ownedFastMove','ownedChargedMove','ownedSecondMove'].forEach(id=>$('#'+id).addEventListener('change',()=>{++previewRun;const el=$('#analysisTeamPreview');if(el)el.innerHTML='';}));$('#ownedCP').addEventListener('input',()=>{updateAutoLeague();if(lastAnalysis)renderAnalysis();});updateAutoLeague();$('#buddyCap').onchange=()=>{if(lastAnalysis)analyze(true);};}
 try{init();}catch(e){console.error('시작 오류:',e);const el=document.getElementById('loadMessage');if(el){el.style.display='block';el.innerHTML='<div class="alert">초기화 중 오류가 발생했습니다: '+String(e?.message||e).replaceAll('<','&lt;')+'</div><button class="btn" onclick="location.reload()">새로고침</button>'; }}
 </script></body></html>
