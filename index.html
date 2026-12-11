@@ -210,7 +210,7 @@ a{color:var(--blue)}button,input,select{font:inherit}button{cursor:pointer}butto
  </section>
  <section class="view" id="view-leaderboard">
  <div class="section-head"><div><h3>🏅 사용자별 최고 조합 랭킹</h3><div class="sub">친구들과 최고의 3마리 조합을 공유하세요. 리그마다 사용자당 최고 조합 하나만 게시할 수 있습니다.</div></div></div>
- <div class="info"><b>비교 기준 (최대 강화 기준 고정 · v3만 표시, 이전 게시물은 다시 게시 필요):</b> 배틀도감 LAB 자체 평가 점수(상위 30개 1차 메타 평가 후보의 3대3 모의 승점률). PvP 실전 승률이나 공식 랭킹이 아닙니다. <b>로그인 사용자만 조회</b>할 수 있으며, 본인이 게시한 팀의 아이디·3마리·IV·점수만 공개됩니다. 보관함 전체는 공개되지 않습니다.</div>
+ <div class="info"><b>비교 기준 (최대 강화 기준 고정 · v4만 표시, 이전 게시물은 다시 게시 필요):</b> 배틀도감 LAB 자체 평가 점수(상위 40개 후보의 3대3 모의 안정성 점수). PvP 실전 승률이나 공식 랭킹이 아닙니다. <b>로그인 사용자만 조회</b>할 수 있으며, 본인이 게시한 팀의 아이디·3마리·IV·점수만 공개됩니다. 보관함 전체는 공개되지 않습니다.</div>
  <div class="league-switch" id="boardLeagueSwitch" style="margin:16px 0"><button data-league="great" class="active">슈퍼리그</button><button data-league="ultra">하이퍼리그</button><button data-league="master">마스터리그</button></div>
  <div class="panel" style="margin-bottom:16px"><div class="row spread"><div><b>내 최고 팀 공개하기</b><p class="sub" id="boardMineHint" style="margin:5px 0 0">로그인 후 내 최고 팀을 게시할 수 있습니다.</p></div><div class="row"><button class="btn primary" type="button" id="boardPublish">내 최고 조합 게시·갱신</button><button class="btn ghost" type="button" id="boardRemove">게시 취소</button></div></div><div id="boardFeedback" class="hint" aria-live="polite" style="margin-top:8px"></div></div>
  <div class="row spread mb18"><b id="boardTitle">슈퍼리그 사용자 랭킹</b><button class="btn tiny ghost" type="button" id="boardRefresh">↻ 새로고침</button></div>
@@ -697,7 +697,7 @@ function analysisTeamPreviewHTML(){
  return '<div class="panel small-panel"><h3>등록 시 팀 전력 변화</h3><p class="sub">현재 보관함과 이 개체를 '+(editingOwnedId?'수정한':'추가한')+' 가상 보관함의 최고 3마리 조합을 비교합니다. 등록하거나 저장하지 않습니다.</p><div class="row"><button type="button" class="btn primary" onclick="runAnalysisTeamPreview()">예상 전력 계산</button><span class="soft">현재 전력 / 최대 강화 · 3개 리그</span></div><div id="analysisTeamPreview"></div></div>';
 }
 function previewTeamNames(t,id){
- return t?teamFindRoles(t.items).map(({role,c})=>escapeHTML(role+' '+nameOf(c.p))+(c.owned.id===id?' <span class="chip">분석 개체</span>':'')).join(' · '):'팀 구성 불가';
+ return t?(t.roles||teamFindRoles(t.items)).map(({role,c})=>escapeHTML(role+' '+nameOf(c.p))+(c.owned.id===id?' <span class="chip">분석 개체</span>':'')).join(' · '):'팀 구성 불가';
 }
 async function runAnalysisTeamPreview(){
  const run=++previewRun,el=$('#analysisTeamPreview'),analysis=lastAnalysis;if(!el||!analysis)return;
@@ -1558,12 +1558,16 @@ let battlePools=new Map(),battleCache=new Map();
 function battleRandom(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function battleTeamPool(league){
  if(battlePools.has(league))return battlePools.get(league);
- const pool=[];for(const r of ranks[league]){const c=customVirtualCandidate(r.speciesId,league,'max');if(!c)continue;const st=metaStats(c);if(st.f&&st.q.length)pool.push({id:r.speciesId,st});if(pool.length===50)break;}
- const rnd=battleRandom(20261211),teams=[];
- for(let i=0;i<36&&pool.length>=3;i++){const picked=[];while(picked.length<3){const j=Math.floor(rnd()*pool.length);if(!picked.includes(j))picked.push(j);}teams.push(picked.map(j=>pool[j].st));}
+ const pool=[];for(const r of ranks[league]){const c=customVirtualCandidate(r.speciesId,league,'max');if(!c)continue;const st=metaStats(c);if(st.f&&st.q.length)pool.push(st);if(pool.length===50)break;}
+ const rnd=battleRandom(20261211),teams=[],seen=new Set();
+ const weakness=pool.map(m=>TEAM_ATTACK_TYPES.map(t=>teamEffectiveness(t,m.types)));
+ const archetype=(ids,k)=>{const [a,b,c]=ids.map(i=>weakness[i]),mons=ids.map(i=>pool[i]);let cover=0,abb=0,aba=0;
+ for(let j=0;j<a.length;j++){const w=[a[j],b[j],c[j]];cover+=w.filter(v=>v>1.05).length>=2?-2:w.some(v=>v>1.05)&&!w.some(v=>v<.96)?-1:1;abb+=b[j]>1.05&&c[j]>1.05?(a[j]<.96?3:-3):0;aba+=a[j]>1.05&&c[j]>1.05?(b[j]<.96?3:-3):0;}
+ return [cover,abb,aba,mons.reduce((z,m)=>z+m.d*m.h,0),mons.reduce((z,m)=>z+(m.f.energyGain||0)/Math.max(1,m.f.cooldown/500)/Math.min(...m.q.map(q=>q.energy)),0),mons.reduce((z,m)=>z+m.f.power*m.a/Math.max(1,m.f.cooldown/500),0)][k];};
+ if(pool.length>=3)for(let i=0;i<48;i++){let best=null,value=-Infinity;for(let trial=0;trial<64;trial++){const ids=[];while(ids.length<3){const j=Math.floor(rnd()*pool.length);if(!ids.includes(j))ids.push(j);}const key=ids.join(',');if(seen.has(key))continue;const v=archetype(ids,i%6);if(v>value){value=v;best=ids;}}if(!best)break;seen.add(best.join(','));teams.push(best.map(j=>pool[j]));}
  battlePools.set(league,teams);return teams;
 }
-function battle3v3(left,right,seed,energy=0,shields=2){
+function battle3v3(left,right,seed,energy=0,shields=2,detail=false){
  const rnd=battleRandom(seed),stage=n=>n>=0?(4+n)/4:4/(4-n),clamp=n=>Math.max(-4,Math.min(4,n));
  const side=(arr,e)=>({i:0,s:shields,cd:0,ready:0,mons:arr.map((m,i)=>({...m,hp:m.h,e:i===0?e:0,as:0,ds:0}))});
  const x=side(left,Math.max(0,energy)),y=side(right,Math.max(0,-energy)),active=z=>z.mons[z.i],alive=z=>z.mons.filter(m=>m.hp>0);
@@ -1585,18 +1589,28 @@ function battle3v3(left,right,seed,energy=0,shields=2){
  }
  for(let t=0;t<1000&&alive(x).length&&alive(y).length;t++){pick(x,y,t);pick(y,x,t);const a=choose(x,y,t),b=choose(y,x,t);if(a?.charge&&b?.charge){if(active(x).a*stage(active(x).as)>=active(y).a*stage(active(y).as)){act(x,y,a,t);act(y,x,b,t);}else{act(y,x,b,t);act(x,y,a,t);}}
  else if(b?.charge){act(y,x,b,t);act(x,y,a,t);}else if(a?.charge){act(x,y,a,t);act(y,x,b,t);}else{const ax=active(x),by=active(y),dx=a?dmg(a.m,ax,by):0,dy=b?dmg(b.m,by,ax):0;if(a){ax.e=Math.min(100,ax.e+Number(a.m.energyGain||0));x.ready=t+Math.max(1,Math.round((a.m.cooldown||500)/500));}if(b){by.e=Math.min(100,by.e+Number(b.m.energyGain||0));y.ready=t+Math.max(1,Math.round((b.m.cooldown||500)/500));}ax.hp-=dy;by.hp-=dx;}}
- const rem=z=>alive(z).reduce((sum,m)=>sum+m.hp/m.h,0),a=rem(x),b=rem(y);return a>b+1e-6?1:b>a+1e-6?0:.5;
+ const rem=z=>alive(z).reduce((sum,m)=>sum+m.hp/m.h,0),a=rem(x),b=rem(y);const win=a>b+1e-6?1:b>a+1e-6?0:.5;return detail?{win,margin:(a-b)/3}:win;
 }
 function battleEvaluate(t){
- const roles=teamFindRoles(t.items),league=roles[0].c.league,stats=roles.map(r=>metaStats(r.c)),key=JSON.stringify([league,stats.map(m=>[m.a,m.d,m.h,m.types,m.shadow,m.ids])]);
+ const items=[...t.items].sort((a,b)=>a.id.localeCompare(b.id)),league=items[0].league,stats=items.map(metaStats),key=JSON.stringify([league,stats.map(m=>[m.a,m.d,m.h,m.types,m.shadow,m.ids])]);
  if(battleCache.has(key))return battleCache.get(key);
- const pool=battleTeamPool(league);let wins=0,n=0;
- if(stats.some(m=>!m.f||!m.q.length)||!pool.length)return null;
- for(let i=0;i<pool.length;i++){const e=[0,20,-20,0][i%4],shields=i%3===0?1:2;wins+=battle3v3(stats,pool[i],i+71,e,shields);n++;}
- const result={wins,n,rate:100*wins/n};if(battleCache.size>1000)battleCache.clear();battleCache.set(key,result);return result;
+ const pool=battleTeamPool(league);if(stats.some(m=>!m.f||!m.q.length)||!pool.length)return null;
+ const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+ const evaluate=(order,indices)=>{const team=order.map(i=>stats[i]);let wins=0,n=0,adverse=0,an=0,recovery=0,rn=0,margin=0;const groups=Array.from({length:6},()=>[0,0]);
+ for(const i of indices){const opp=pool[i],e=[0,-20,20,0][Math.floor(i/6)%4],shields=[2,1,2,0][Math.floor(i/12)%4],bad=metaDuel(team[0],opp[0],shields)<.5;
+ // Mirror the simulation to remove systematic left-side priority.
+ const a=battle3v3(team,opp,i+71,e,shields,true),b=battle3v3(opp,team,i+71,-e,shields,true),w=(a.win+1-b.win)/2;
+ wins+=w;n++;margin+=(a.margin-b.margin)/2;groups[i%6][0]+=w;groups[i%6][1]++;
+ if(e<0){adverse+=w;an++;}if(bad){recovery+=w;rn++;}}
+ const rate=100*wins/n,disadvantage=an?100*adverse/an:rate,leadRecovery=rn?100*recovery/rn:rate,stability=Math.min(...groups.filter(g=>g[1]).map(g=>100*g[0]/g[1])),hp=50+50*margin/n;
+ return {order,wins,n,rate,disadvantage,leadRecovery,stability,hp,score:.5*rate+.2*disadvantage+.15*leadRecovery+.1*stability+.05*hp};};
+ const sample=pool.map((_,i)=>i).filter(i=>i<12||(i>=30&&i<36)),full=pool.map((_,i)=>i);
+ const shortlist=orders.map(o=>evaluate(o,sample.length?sample:full)).sort((a,b)=>b.score-a.score).slice(0,2);
+ const result=shortlist.map(x=>evaluate(x.order,full)).sort((a,b)=>b.score-a.score)[0];
+ if(battleCache.size>1000)battleCache.clear();battleCache.set(key,result);return result;
 }
-function battleFinalize(t){if(!t)return t;const sim=battleEvaluate(t);return {...t,preScore:t.score,sim,score:sim?.rate??t.score};}
-function battleLabel(t){return t.sim?'3대3 모의 승점률 '+t.sim.rate.toFixed(1)+'% · '+t.sim.wins+'/'+t.sim.n+' (무승부 0.5점)':'3대3 계산 불가 · 1차 점수';}
+function battleFinalize(t){if(!t)return t;const sim=battleEvaluate(t),items=[...t.items].sort((a,b)=>a.id.localeCompare(b.id)),roles=sim?sim.order.map((idx,i)=>({c:items[idx],role:['선봉','교체','마무리'][i],roleRank:teamRoleRank(items[idx],['leads','switches','closers'][i])})):teamFindRoles(t.items);return {...t,roles,preScore:t.score,sim,score:sim?.score??t.score};}
+function battleLabel(t){return t.sim?'모의 승점률 '+t.sim.rate.toFixed(1)+'% · 에너지 열세 '+t.sim.disadvantage.toFixed(1)+'% · 불리한 선봉 회복 '+t.sim.leadRecovery.toFixed(1)+'% · 최저 유형 '+t.sim.stability.toFixed(1)+'% ('+t.sim.n+'개 상대 시나리오, 양방향 평균)':'3대3 계산 불가 · 1차 점수';}
 
 function teamScoreTriple(items){
  const strength=items.reduce((sum,c)=>sum+c.power,0)/3;
@@ -1652,9 +1666,9 @@ function teamCompute(league,anchorId='',mode='max',collection=owned,withPrioriti
      // Keep each species triple only once; never use the same owned instance twice.
      const previous=top.findIndex(x=>x.speciesKey===speciesKey);
      if(previous>=0){if(t.score>top[previous].score)top[previous]=t;}
-     else if(top.length<30||t.score>top[top.length-1].score)top.push(t);
+     else if(top.length<40||t.score>top[top.length-1].score)top.push(t);
      top.sort((a,b)=>b.score-a.score);
-     if(top.length>30)top.pop();
+     if(top.length>40)top.pop();
      if(!anchorId&&withPriorities){
        const usedIds=new Set(trio.map(c=>c.owned.id));
        for(const member of trio){
@@ -1729,7 +1743,7 @@ function renderTrainingPriorities(priorities){
  el.innerHTML=`<div class="train-legend"><b>1차 매치업 점수 비교 방법:</b> 해당 포켓몬을 <b>포함한 최상위 팀 점수 − 제외한 최상위 팀 점수</b>입니다. 양수일수록 기존 보관함에서 대체하기 어렵습니다. 전체 3인 조합이 없으면 '대체 팀 없음'으로 표시합니다. 별의모래·XL사탕·현재 기술 보유 여부는 평가하지 않습니다.</div><div class="train-list">${rows}</div>${priorities.length>8?`<div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="btn ghost" id="trainingExpand">${teamTrainingExpanded[teamLeague]?'접기':`나머지 ${fmt(priorities.length-8)}마리 더 보기`}</button></div>`:''}`;
 }
 function showTeamCard(t,index){
- t.roles=teamFindRoles(t.items);
+ t.roles=t.roles||teamFindRoles(t.items);
  const id=teamIdentity(t),chosen=teamSelected[teamModeKey(teamLeague)]===id;
  const details=t.roles.map(({role,c,roleRank})=>{
    // Rank IV precisely only for team members shown to the user.
@@ -1750,7 +1764,7 @@ function renderTeamBuilder(){
  const key=teamModeKey(teamLeague),base=teamBase(teamLeague);
  $$('#teamModeSwitch button').forEach(b=>b.classList.toggle('active',b.dataset.mode===teamMode));
  $('#teamModeInfo').innerHTML=teamMode==='current'?'<b>현재 전력:</b> 실제 보유 형태만 평가하며 리그 성능 점수에 현재 CP ÷ 해당 개체의 최대 강화 CP를 곱합니다. 진화·강화를 가정하지 않습니다. PvPoke 공개 기술 활용도 공식(노말 기술의 사이클 DPT·EPT, 스페셜 기술의 피해량²/에너지⁴, 자속, 능력치 변화, 동일 타입 중복 감점)을 상대 없는 중립 조건에 적용합니다.':'<b>최대 강화:</b> 레벨 50 이하에서 CP 제한을 넘지 않는 최고 레벨까지 강화한다고 가정하며 진화형도 평가합니다.';
- $('#teamModeInfo').innerHTML='<b>3대3 모의 전투 v3</b> · 상위 50종 상대와 동일 실드 0/1/2개 간이 1대1 전투. 메타 대응 40% · 선봉 20% · 교체 보완 20% · 실드 대응 15% · IV 5%. 미등록 기술은 추천 기술로 잠정 계산합니다. 이 1차 점수로 30개 팀을 선별하고 36개 가상 상대 팀과 3대3 전투를 실시합니다. 공유 실드, 에너지 보존, 60초 교체 제한, 기술 능력치 변화와 동시 차지 우선권을 근사합니다. 실제 사용률 미반영 · 실제 승률 아님.';
+ $('#teamModeInfo').innerHTML='<b>3대3 모의 전투 v4</b> · 1차 평가 상위 40팀, 모든 6가지 배치를 탐색한 뒤 상위 2가지 배치를 48개 합성 상대 시나리오로 양방향 검증합니다. 균형·ABB·ABA·내구·실드 압박·빠른 공격 유형. 최종 점수: 모의 승점률 50% · 에너지 열세 20% · 불리한 선봉 회복 15% · 최저 상대 유형 10% · 잔여 체력 5%. 실제 사용률·실전 승률 아님. 미등록 기술은 추천 기술로 잠정 계산합니다.';
  const options=base.anchorOptions||[];
  let anchorId=teamAnchors[key]||'';
  if(anchorId&&!options.some(c=>c.id===anchorId)){
@@ -1880,7 +1894,7 @@ function customMembers(league,mode){
 function customTeamResult(league,mode){
  const items=customMembers(league,mode);
  if(items.some(c=>!c)||new Set(items.map(c=>c.p.speciesId)).size!==3||new Set(items.map(c=>c.owned.id)).size!==3)return null;
- const t=battleFinalize(teamScoreTriple(items));t.roles=teamFindRoles(items);return t;
+ const t=battleFinalize(teamScoreTriple(items));t.roles=t.roles||teamFindRoles(items);return t;
 }
 function customOptions(i,query=''){
  const selected=customSlotsFor()[i],q=query.trim().toLowerCase();
@@ -1936,7 +1950,7 @@ function detailSelectedTeam(league){
  const items=ids.map(id=>byId.get(id));
  if(items.some(c=>!c)||new Set(items.map(c=>c.owned.id)).size!==3||new Set(items.map(c=>c.p.speciesId)).size!==3)return null;
  const t=battleFinalize(teamScoreTriple(items));
- t.roles=teamFindRoles(items);return t;
+ t.roles=t.roles||teamFindRoles(items);return t;
 }
 function detailMatchups(t,league){
  const opponents=[];
@@ -2100,7 +2114,7 @@ function boardBest(league){
 function boardPublishPayload(league){
  const best=boardBest(league);
  if(!best?.sim)return null;
- const roles=teamFindRoles(best.items);
+ const roles=(best.roles||teamFindRoles(best.items));
  return {
   score:Math.round(best.score*100)/100,
   team:roles.map(function(x){
@@ -2153,7 +2167,7 @@ async function boardRefresh(){
  try{
   const r=await cloudClient.from('pvp_team_leaderboard')
    .select('user_id,username,league,score,team,updated_at')
-   .eq('league',league).eq('score_version','v3').order('score',{ascending:false}).order('updated_at',{ascending:true}).limit(100);
+   .eq('league',league).eq('score_version','v4').order('score',{ascending:false}).order('updated_at',{ascending:true}).limit(100);
   if(r.error)throw r.error;
   if(seq!==boardRequest||league!==boardLeague)return;
   boardRows=r.data||[];
@@ -2174,7 +2188,7 @@ async function boardPublish(){
  boardBusy=true;boardRender();boardStatus('최고 조합 게시 중…');
  try{
   const r=await cloudClient.from('pvp_team_leaderboard').upsert({
-   user_id:cloudUserId,username:name,league,score:info.score,team:info.team,score_version:'v3',
+   user_id:cloudUserId,username:name,league,score:info.score,team:info.team,score_version:'v4',
    updated_at:new Date().toISOString()
   },{onConflict:'user_id,league'});
   if(r.error)throw r.error;
