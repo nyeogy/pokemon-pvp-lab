@@ -210,7 +210,7 @@ a{color:var(--blue)}button,input,select{font:inherit}button{cursor:pointer}butto
  </section>
  <section class="view" id="view-leaderboard">
  <div class="section-head"><div><h3>🏅 사용자별 최고 조합 랭킹</h3><div class="sub">친구들과 최고의 3마리 조합을 공유하세요. 리그마다 사용자당 최고 조합 하나만 게시할 수 있습니다.</div></div></div>
- <div class="info"><b>비교 기준 (최대 강화 기준 고정):</b> 배틀도감 LAB 자체 평가 점수(리그 성능 50% · 방어 상성 30% · 기술 공격 범위 15% · IV 5%). PvP 실전 승률이나 공식 랭킹이 아닙니다. <b>로그인 사용자만 조회</b>할 수 있으며, 본인이 게시한 팀의 아이디·3마리·IV·점수만 공개됩니다. 보관함 전체는 공개되지 않습니다.</div>
+ <div class="info"><b>비교 기준 (최대 강화 기준 고정 · v2만 표시, 이전 게시물은 다시 게시 필요):</b> 배틀도감 LAB 자체 평가 점수(메타 대응 40% · 선봉 20% · 교체 보완 20% · 실드 대응 15% · IV 5%). PvP 실전 승률이나 공식 랭킹이 아닙니다. <b>로그인 사용자만 조회</b>할 수 있으며, 본인이 게시한 팀의 아이디·3마리·IV·점수만 공개됩니다. 보관함 전체는 공개되지 않습니다.</div>
  <div class="league-switch" id="boardLeagueSwitch" style="margin:16px 0"><button data-league="great" class="active">슈퍼리그</button><button data-league="ultra">하이퍼리그</button><button data-league="master">마스터리그</button></div>
  <div class="panel" style="margin-bottom:16px"><div class="row spread"><div><b>내 최고 팀 공개하기</b><p class="sub" id="boardMineHint" style="margin:5px 0 0">로그인 후 내 최고 팀을 게시할 수 있습니다.</p></div><div class="row"><button class="btn primary" type="button" id="boardPublish">내 최고 조합 게시·갱신</button><button class="btn ghost" type="button" id="boardRemove">게시 취소</button></div></div><div id="boardFeedback" class="hint" aria-live="polite" style="margin-top:8px"></div></div>
  <div class="row spread mb18"><b id="boardTitle">슈퍼리그 사용자 랭킹</b><button class="btn tiny ghost" type="button" id="boardRefresh">↻ 새로고침</button></div>
@@ -392,7 +392,7 @@ async function fetchData(force=false){
   try{const response=await fetch(PVP_SITE_DATA_PATH+'roles.json',{cache:force?'no-store':'default',signal:AbortSignal.timeout(7000)});if(!response.ok)throw Error('role data');const raw=await response.json();teamRoleRanks=Object.fromEntries(Object.entries(raw).map(([league,roles])=>[league,Object.fromEntries(Object.entries(roles).map(([role,ids])=>[role,{total:ids.length,index:new Map(ids.map((id,i)=>[id,i+1]))}]))]));}catch(e){console.warn('Role ranking snapshot unavailable',e);}
   const loaded=Object.fromEntries(resources.map(x=>[x.key,x.data]));
   if(!loaded.pokemon?.length||!loaded.great?.length||!loaded.ultra?.length||!loaded.master?.length)throw Error('리그 데이터의 일부가 비어 있습니다.');
-  ivCache.clear();
+  ivCache.clear();metaProfiles.clear();metaPools.clear();metaObjectCache=new WeakMap();
   pokemon=loaded.pokemon.map(p=>({...p,types:(p.types||[]).filter(t=>Object.prototype.hasOwnProperty.call(TYPES,t))}));ko=loaded.names;
   initializeMoveNames(loaded.moveEn,loaded.moveKo);
   teamMovesById=new Map(loaded.moves.map(x=>[x.moveId,x]));
@@ -1508,12 +1508,49 @@ function teamAttack(items){
  const score=Math.max(10,Math.min(100,45+55*covered.length/12 + Math.min(8,known.size)*1.5));
  return {score,covered,known:[...known],partial:unknown>0};
 }
+let metaProfiles=new Map(),metaPools=new Map(),metaObjectCache=new WeakMap();
+function metaStats(c){
+ const p=c.p,o=c.owned||{},idx=c.mode==='current'&&!c.virtual?Math.max(0,Math.min(98,Math.round((c.level?c.level-1:(c.idx||98)/2*Math.sqrt(c.cp/c.targetCP))*2))):Math.round(((c.level||50)-1)*2),m=CPM[idx];
+ const ids=[...(c.moveset||[])],rec=c.optimalMoveset||c.rank?.moveset||[];
+ if(!ids[0])ids[0]=rec[0];if(!ids[1])ids[1]=rec[1];if(ids.length>2&&!ids[2])ids[2]=rec.slice(1).find(x=>x!==ids[1]);
+ return {a:(p.baseStats.atk+(o.a??15))*m,d:(p.baseStats.def+(o.d??15))*m,h:Math.max(10,Math.floor((p.baseStats.hp+(o.h??15))*m)),types:p.types,shadow:p.speciesId.includes('_shadow'),ids,f:teamMovesById.get(ids[0]),q:ids.slice(1).map(x=>teamMovesById.get(x)).filter(x=>x&&x.energy>0)};
+}
+function metaDuel(a,b,shields){
+ if(!a.f||!b.f||!a.q.length||!b.q.length)return .5;
+ const damage=(m,x,y)=>Math.max(1,Math.floor(.5*m.power*x.a/y.d*(x.types.includes(m.type)?1.2:1)*teamEffectiveness(m.type,y.types)*(x.shadow?1.2:1)*(y.shadow?1.2:1))+1);
+ const st=x=>({h:x.h,e:0,t:0,s:shields}),x=st(a),y=st(b);
+ function act(u,v,x,y,t){
+ if(x.t>t)return 0;
+ const q=u.q.filter(m=>m.energy<=x.e).sort((m,n)=>y.s?m.energy-n.energy:damage(n,u,v)/n.energy-damage(m,u,v)/m.energy);
+ if(q.length){x.e-=q[0].energy;x.t=t+1;if(y.s){y.s--;return 1;}return damage(q[0],u,v);}
+ x.e=Math.min(100,x.e+Number(u.f.energyGain||0));x.t=t+Math.max(1,Math.round(Number(u.f.cooldown||500)/500));return damage(u.f,u,v);
+ }
+ for(let t=0;t<600&&x.h>0&&y.h>0;t++){const d=act(a,b,x,y,t),e=act(b,a,y,x,t);x.h-=e;y.h-=d;}
+ if(x.h<=0&&y.h<=0)return .5;
+ if(y.h<=0)return .75+.25*Math.max(0,x.h/a.h);
+ if(x.h<=0)return .25*(1-Math.max(0,y.h/b.h));
+ return Math.max(0,Math.min(1,.5+.5*(x.h/a.h-y.h/b.h)));
+}
+function metaProfile(c){
+ if(metaObjectCache.has(c))return metaObjectCache.get(c);
+ const league=c.league||'great',a=metaStats(c),key=JSON.stringify([league,c.p.speciesId,a.a,a.d,a.h,a.ids]);
+ if(!metaPools.has(league)){const pool=[];for(const r of ranks[league]){const v=customVirtualCandidate(r.speciesId,league,'max');if(!v)continue;const b=metaStats(v);if(b.f&&b.q.length)pool.push(b);if(pool.length===50)break;}metaPools.set(league,pool);}
+ if(!metaProfiles.has(key)){if(metaProfiles.size>2000)metaProfiles.clear();metaProfiles.set(key,metaPools.get(league).map(b=>[0,1,2].map(n=>metaDuel(a,b,n))));}
+ const profile=metaProfiles.get(key);metaObjectCache.set(c,profile);return profile;
+}
+function metaTeam(items){
+ const [a,b,c]=teamFindRoles(items).map(r=>metaProfile(r.c)),n=a.length;
+ let coverage=0,lead=0,support=0,shield=0;const wins=[0,0,0];
+ for(let i=0;i<n;i++){coverage+=Math.max(a[i][1],b[i][1],c[i][1]);lead+=a[i][1];support+=(1-a[i][1])*Math.max(b[i][1],c[i][1])+a[i][1]*(b[i][1]+c[i][1])/2;for(let j=0;j<3;j++){const best=Math.max(a[i][j],b[i][j],c[i][j]);shield+=best;if(best>.5)wins[j]++;}}
+ return {coverage:100*coverage/Math.max(1,n),lead:100*lead/Math.max(1,n),support:100*support/Math.max(1,n),shield:100*shield/Math.max(1,3*n),wins,n};
+}
+function metaSummary(t){const m=t.meta;return '메타 대응 '+m.coverage.toFixed(1)+' · 선봉 '+m.lead.toFixed(1)+' · 교체 보완 '+m.support.toFixed(1)+' · 실드 대응 '+m.shield.toFixed(1)+' · IV '+t.iv.toFixed(1)+'<br>실드 0/1/2개 대응 가능 상대: '+m.wins.join(' / ')+' (전체 '+m.n+'종 중 최소 한 마리 승리)';}
 function teamScoreTriple(items){
  const strength=items.reduce((sum,c)=>sum+c.power,0)/3;
  const iv=items.reduce((sum,c)=>sum+c.ivEfficiency,0)/3;
  const defense=teamDefense(items),attack=teamAttack(items);
- const score=.5*strength+.3*defense.score+.15*attack.score+.05*iv;
- return {items,score,strength,iv,defense,attack};
+ const meta=metaTeam(items),score=.4*meta.coverage+.2*meta.lead+.2*meta.support+.15*meta.shield+.05*iv;
+ return {items,score,strength,iv,defense,attack,meta};
 }
 function teamRoleRank(c,role){
  const data=teamRoleRanks[c.league]?.[role];
@@ -1647,7 +1684,7 @@ function showTeamCard(t,index){
    return `<div class="team-pokemon"><div class="team-role">${role}</div>${portraitImg(c.p)}<div class="team-pokemon-text"><b>${escapeHTML(nameOf(c.p))}</b><div class="soft">${fmt(c.total)}마리 중 ${fmt(c.rank.rank)}위</div><div class="soft">IV ${c.owned.a}/${c.owned.d}/${c.owned.h} · ${iv?fmt(iv.total)+'개 중 '+fmt(iv.rank)+'위':'순위 없음'}</div><div class="soft">${c.mode==='current'?'현재':'강화'} CP ${fmt(c.cp)} · Lv.${c.level??'미확인'}</div>${c.mode==='current'?`<div class="soft">목표 CP ${fmt(c.targetCP)} · 도달률 ${(c.readiness*100).toFixed(1)}%</div>`:''}<div class="team-moves">${teamMoveDisplay(c)}</div></div></div>`;
  }).join('');
  const risk=t.defense.threats.length?`<span class="team-risk">공통 약점: ${t.defense.threats.slice(0,3).map(x=>TYPES[x.type]).join(' · ')}</span>`:'<span class="team-good">공통 약점 적음</span>';
- return `<article class="team-result ${chosen?'chosen':''}"><div class="row spread team-result-head"><div class="row"><span class="team-place">${index+1}위</span><span class="team-score">${t.score.toFixed(1)}점 <small>/ 100 · 비교용 자체 점수</small></span></div><button class="btn ${chosen?'primary':'ghost'}" type="button" data-team-select="${escapeHTML(id)}">${chosen?'상세 정보 다시 보기':'상세 정보 보기'}</button></div><div class="team-roster">${details}</div><div class="team-score-details">${teamMode==='current'?'CP·기술 보정 성능':'리그 순위'} ${t.strength.toFixed(1)} · 방어 보완 ${t.defense.score.toFixed(1)} · 공격 범위 ${t.attack.score.toFixed(1)} · 개체값 효율 ${t.iv.toFixed(1)}</div><div class="team-explanation">${teamExplain(t)}</div><div class="row" style="margin-top:10px">${risk}${t.attack.partial?'<span class="sub">일부 기술 타입 미확인</span>':''}</div></article>`;
+ return `<article class="team-result ${chosen?'chosen':''}"><div class="row spread team-result-head"><div class="row"><span class="team-place">${index+1}위</span><span class="team-score">${t.score.toFixed(1)}점 <small>/ 100 · 비교용 자체 점수</small></span></div><button class="btn ${chosen?'primary':'ghost'}" type="button" data-team-select="${escapeHTML(id)}">${chosen?'상세 정보 다시 보기':'상세 정보 보기'}</button></div><div class="team-roster">${details}</div><div class="team-score-details">${metaSummary(t)}</div><div class="team-explanation">${teamExplain(t)}</div><div class="row" style="margin-top:10px">${risk}${t.attack.partial?'<span class="sub">일부 기술 타입 미확인</span>':''}</div></article>`;
 }
 function setTeamAnchor(league,id){
  const key=teamModeKey(league);teamAnchors[key]=id||'';teamFilteredCache[key]=null;
@@ -1660,7 +1697,7 @@ function renderTeamBuilder(){
  const key=teamModeKey(teamLeague),base=teamBase(teamLeague);
  $$('#teamModeSwitch button').forEach(b=>b.classList.toggle('active',b.dataset.mode===teamMode));
  $('#teamModeInfo').innerHTML=teamMode==='current'?'<b>현재 전력:</b> 실제 보유 형태만 평가하며 리그 성능 점수에 현재 CP ÷ 해당 개체의 최대 강화 CP를 곱합니다. 진화·강화를 가정하지 않습니다. PvPoke 공개 기술 활용도 공식(노말 기술의 사이클 DPT·EPT, 스페셜 기술의 피해량²/에너지⁴, 자속, 능력치 변화, 동일 타입 중복 감점)을 상대 없는 중립 조건에 적용합니다.':'<b>최대 강화:</b> 레벨 50 이하에서 CP 제한을 넘지 않는 최고 레벨까지 강화한다고 가정하며 진화형도 평가합니다.';
- $('#teamModeInfo').innerHTML+='<div style="margin-top:7px">자체 비교 점수 = '+(teamMode==='current'?'CP·기술 보정 리그 성능':'리그 순위')+' 50% + 방어 상성 보완 30% + '+(teamMode==='current'?'보유 기술':'추천 기술')+' 공격 범위 15% + 최대 강화 시 개체값 효율 5%. 동일 개체·동일 종 중복 금지. 실제 승률 예측이 아닙니다.</div>'+(teamMode==='current'?'<div style="margin-top:7px">성능 보정 = CP 도달률 × (0.8 + 0.2 × 기술 적합도). 노말·스페셜 기술 활용도를 각각 추천 조합 대비 최대 100%로 제한한 뒤 기하평균합니다. 미해방은 두 번째 기술 활용도가 제외됩니다. 기하평균과 최대 20% 감점은 LAB 자체 기준이며 PvPoke 공식 점수가 아닙니다.</div>':'');
+ $('#teamModeInfo').innerHTML='<b>메타 매치업 v2</b> · 상위 50종 상대와 동일 실드 0/1/2개 간이 1대1 전투. 메타 대응 40% · 선봉 20% · 교체 보완 20% · 실드 대응 15% · IV 5%. 미등록 기술은 추천 기술로 잠정 계산합니다. 실제 출현 빈도, 능력치 변화, 교체 타이밍은 제외하며 실제 승률이 아닙니다.';
  const options=base.anchorOptions||[];
  let anchorId=teamAnchors[key]||'';
  if(anchorId&&!options.some(c=>c.id===anchorId)){
@@ -1806,7 +1843,7 @@ function renderCustomResult(){
  const t=customTeamResult(customLeague,customMode),el=$('#customResult');
  $('#customDetail').disabled=!t;
  if(!t){el.innerHTML='<div class="empty">'+(items.every(Boolean)?'동일한 포켓몬 종 또는 동일 보유 개체는 중복할 수 없습니다.':'서로 다른 포켓몬 3마리를 선택하세요.')+'</div>';return;}
- el.innerHTML='<div class="team-result"><div class="row spread"><b>커스텀 조합 평가</b><span class="team-score">'+t.score.toFixed(1)+'점</span></div><div class="team-roster" style="margin-top:14px">'+t.roles.map(({role,c,roleRank})=>'<div class="team-pokemon"><div class="team-role">'+role+'</div>'+portraitImg(c.p)+'<div class="team-pokemon-text"><b>'+escapeHTML(nameOf(c.p))+(c.virtual?' <span class="chip muted">가상</span>':'')+'</b>'+'<div class="soft">CP '+fmt(c.cp)+'</div><div class="team-moves">'+teamMoveDisplay(c)+'</div></div></div>').join('')+'</div><div class="team-score-details">성능 '+t.strength.toFixed(1)+' · 방어 '+t.defense.score.toFixed(1)+' · 공격 '+t.attack.score.toFixed(1)+' · IV '+t.iv.toFixed(1)+'</div><div class="team-explanation">'+teamExplain(t)+'</div>'+(items.some(c=>c.virtual)?'<p class="hint">가상 포켓몬 포함 · 실제 보유 전력 점수가 아닙니다.</p>':'')+'</div>';
+ el.innerHTML='<div class="team-result"><div class="row spread"><b>커스텀 조합 평가</b><span class="team-score">'+t.score.toFixed(1)+'점</span></div><div class="team-roster" style="margin-top:14px">'+t.roles.map(({role,c,roleRank})=>'<div class="team-pokemon"><div class="team-role">'+role+'</div>'+portraitImg(c.p)+'<div class="team-pokemon-text"><b>'+escapeHTML(nameOf(c.p))+(c.virtual?' <span class="chip muted">가상</span>':'')+'</b>'+'<div class="soft">CP '+fmt(c.cp)+'</div><div class="team-moves">'+teamMoveDisplay(c)+'</div></div></div>').join('')+'</div><div class="team-score-details">'+metaSummary(t)+'</div><div class="team-explanation">'+teamExplain(t)+'</div>'+(items.some(c=>c.virtual)?'<p class="hint">가상 포켓몬 포함 · 실제 보유 전력 점수가 아닙니다.</p>':'')+'</div>';
 }
 function renderCustomTeam(){
  if(!dataReady){$('#customResult').innerHTML='<div class="empty">데이터 로딩 중…</div>';$('#customDetail').disabled=true;return;}
@@ -1883,7 +1920,7 @@ function detailRecruitment(t,league){
   const p=pokemonById.get(rank.speciesId);
   if(!p?.types?.length||ownedSpecies.has(p.speciesId)||p.released===false||p.tags?.some(v=>v==='mega'||v==='primal')||!detailMoveTypes({moveset:rank.moveset}).length)continue;
   const power=100*(1-(rank.rank-1)/Math.max(1,total-1));
-  const assumed={p,rank,total,types:p.types,moveset:rank.moveset||[],power,ivEfficiency:96};
+  const assumed=customVirtualCandidate(p.speciesId,league,'max');if(!assumed)continue;
   let best=null;
   for(let i=0;i<3;i++){
    if(t.items.some(c=>c.p.speciesId===p.speciesId))continue;
@@ -1980,9 +2017,9 @@ function renderTeamDetail(){
  const recruits=detailRecruitment(t,detailLeague);
  const upgrades=recruits.map(x=>'<div class="detail-threat">'+portraitImg(x.p)+'<div><b>'+detailMember({p:x.p})+'</b> <span class="soft">리그 '+fmt(x.rank.rank)+'위</span><div>'+detailMember(x.replaced)+' 대신 고려 · <b class="team-good">+'+x.gain.toFixed(1)+'점</b></div><div class="soft">'+(x.fixed.length?'완화 가능한 공통 약점: '+escapeHTML(detailNames(x.fixed)):'종합 성능 또는 공격 범위 개선')+'</div></div></div>').join('');
  el.innerHTML='<div class="panel"><div class="row spread"><div><h3 style="margin:0">'+LEAGUES[detailLeague].label+(detailSource==='custom'?' 커스텀 조합':' 선택 조합')+'</h3><div class="sub">'+(teamMode==='current'?'현재 전력 기준':'최대 강화 기준')+' · 조합 유형: '+style+'</div></div><div class="team-score">'+t.score.toFixed(1)+'점</div></div><div class="team-roster" style="margin-top:15px">'+roster+'</div><div class="info" style="margin-top:12px"><b>상성 보완 핵심: '+detailMember(core.c)+'</b><div class="sub">다른 팀원의 약점을 저항으로 받아낼 수 있는 타입 수를 우선 평가했습니다.</div><div style="margin-top:8px">'+(gaps.length?'저항 없이 노출된 약점: '+escapeHTML(detailNames(gaps)):'모든 노출 약점에 저항하는 팀원이 있습니다.')+'</div></div></div>'+
- '<div class="panel"><h3>상성 보완 관계</h3>'+covers+'</div><div class="panel"><h3>공격 상성 분석</h3><div class="sub" style="margin-bottom:12px">어떤 최적 기술과 실제 보유 기술의 공격 범위를 비교합니다.</div><div class="league-switch" style="margin-bottom:12px"><button type="button" data-coverage-mode="optimal" class="'+(detailCoverageMode==='optimal'?'active':'')+'">최적 기술 기준</button><button type="button" data-coverage-mode="actual" class="'+(detailCoverageMode==='actual'?'active':'')+'">보유 기술 기준</button></div>'+attackPanel+'</div>'+
+ '<div class="panel"><h3>메타 매치업 평가</h3><div>'+metaSummary(t)+'</div><p class="hint">동일 실드 간이 1대1 전투 기준. 실제 3대3 승률이 아닙니다.</p></div><div class="panel"><h3>상성 보완 관계</h3>'+covers+'</div><div class="panel"><h3>공격 상성 분석</h3><div class="sub" style="margin-bottom:12px">어떤 최적 기술과 실제 보유 기술의 공격 범위를 비교합니다.</div><div class="league-switch" style="margin-bottom:12px"><button type="button" data-coverage-mode="optimal" class="'+(detailCoverageMode==='optimal'?'active':'')+'">최적 기술 기준</button><button type="button" data-coverage-mode="actual" class="'+(detailCoverageMode==='actual'?'active':'')+'">보유 기술 기준</button></div>'+attackPanel+'</div>'+
  '<div class="panel"><h3>주의할 상대 포켓몬 TOP 5</h3><p class="sub">리그 종합 상위 50마리의 상대와 우리 팀의 평가 모드별 기술(현재 전력은 보유 기술, 최대 강화는 PvPoke 최적 기술)을 기준으로 양방향 타입 상성을 비교합니다. 실제 승패나 출현 빈도는 반영하지 않습니다.</p>'+(danger||'<div class="empty">현재 기준에서 뚜렷하게 불리한 상대가 확인되지 않았습니다. 기술 정보가 부족한 상대는 제외됩니다.</div>')+'</div>'+
- '<div class="panel"><h3>영입 추천 TOP 3</h3><p class="sub">리그 상위 50마리 중 보관함 및 진화 가능 종에 없는 후보를 한 자리씩 교체해 비교했습니다. IV 효율 96점 및 최대 강화된 영입 후보를 가정한 예상 점수이며 실제 육성 가능성과 사탕·별의모래 비용은 별도 확인하세요.</p>'+(upgrades||'<div class="empty">이 기준에서 더 높은 점수를 만드는 미보유 후보가 확인되지 않았습니다.</div>')+'</div>'+
+ '<div class="panel"><h3>영입 추천 TOP 3</h3><p class="sub">리그 상위 50마리 중 보관함 및 진화 가능 종에 없는 후보를 한 자리씩 교체해 비교했습니다. 최적 IV 및 최대 강화된 영입 후보를 가정한 예상 점수이며 실제 육성 가능성과 사탕·별의모래 비용은 별도 확인하세요.</p>'+(upgrades||'<div class="empty">이 기준에서 더 높은 점수를 만드는 미보유 후보가 확인되지 않았습니다.</div>')+'</div>'+
  '<div class="panel">'+teamTypeMatrix(t)+'</div>';
 }
 function initTeamDetail(){
@@ -2063,7 +2100,7 @@ async function boardRefresh(){
  try{
   const r=await cloudClient.from('pvp_team_leaderboard')
    .select('user_id,username,league,score,team,updated_at')
-   .eq('league',league).order('score',{ascending:false}).order('updated_at',{ascending:true}).limit(100);
+   .eq('league',league).eq('score_version','v2').order('score',{ascending:false}).order('updated_at',{ascending:true}).limit(100);
   if(r.error)throw r.error;
   if(seq!==boardRequest||league!==boardLeague)return;
   boardRows=r.data||[];
@@ -2084,7 +2121,7 @@ async function boardPublish(){
  boardBusy=true;boardRender();boardStatus('최고 조합 게시 중…');
  try{
   const r=await cloudClient.from('pvp_team_leaderboard').upsert({
-   user_id:cloudUserId,username:name,league,score:info.score,team:info.team,score_version:'v1',
+   user_id:cloudUserId,username:name,league,score:info.score,team:info.team,score_version:'v2',
    updated_at:new Date().toISOString()
   },{onConflict:'user_id,league'});
   if(r.error)throw r.error;
